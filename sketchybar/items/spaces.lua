@@ -174,7 +174,7 @@ local function render(i)
   local signature = { tostring(s.display) }
   for _, app in ipairs(apps) do table.insert(signature, app.name .. "=" .. tostring(bundle_ids[app.name])) end
   signature = table.concat(signature, ",")
-  if signature == s.signature then return end
+  if signature == s.signature then return false end
   s.signature = signature
   -- The slots are about to show other apps: the dot is worked out again
   if dotted then
@@ -238,6 +238,7 @@ local function render(i)
   end
 
   paint(i)
+  return true
 end
 
 -- ── Front App Dot ─────────────────────────────────────────────────────────────
@@ -392,7 +393,10 @@ local function resolve_bundle(app)
     if bundle_ids[app.name] then remember_bundle(app.name, bundle_ids[app.name]) end
     for i = 1, MAX_SPACES do
       for _, a in ipairs(state[i].apps) do
-        if a.name == app.name then render(i); break end
+        if a.name == app.name then
+          if render(i) then sbar.exec("pkill -USR2 -x bar_events") end
+          break
+        end
       end
     end
   end)
@@ -460,8 +464,12 @@ local function apply(result)
 
   if focused then front_app = focused end
   grow(function()
-    for i = 1, MAX_SPACES do render(i) end
+    local changed = false
+    for i = 1, MAX_SPACES do changed = render(i) or changed end
     paint_dot()
+    -- The spaces changed width: bar_events reads their position again (it
+    -- makes the macOS menu bar transparent over them)
+    if changed then sbar.exec("pkill -USR2 -x bar_events") end
   end)
 end
 
@@ -493,12 +501,24 @@ start_pad:subscribe({
   "force_space_refresh", "display_change", "system_woke", "forced",
 }, function(_) refresh() end)
 
-for i = 1, MAX_SPACES do
-  numbers[i]:subscribe("space_change", function(env)
-    state[i].selected = env.SELECTED == "true"
+-- One handler for every space: each space item would get its own
+-- space_change, and sketchybar redraws between them, showing a frame where
+-- the old space is already off and the new one not yet on. A single callback
+-- goes out as one message. INFO holds the active space of each display:
+-- { "display-1": 2, "display-2": 9 }
+start_pad:subscribe("space_change", function(env)
+  local active = {}
+  if type(env.INFO) == "table" then
+    for _, index in pairs(env.INFO) do active[tonumber(index)] = true end
+  end
+  for i = 1, MAX_SPACES do
+    state[i].selected = active[i] == true
     paint(i)
-    paint_dot()
-  end)
+  end
+  paint_dot()
+end)
+
+for i = 1, MAX_SPACES do
   wire(i, numbers[i], function(env) on_click(i, env) end)
 end
 

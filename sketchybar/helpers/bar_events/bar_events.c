@@ -6,6 +6,11 @@
 //                   (PERCENT=<0-100> CHARGING=<0|1> CHARGED=<0|1> AC=<0|1>
 //                   LPM=<0|1>)
 //
+// It also makes the macOS menu bar transparent while the pointer is over the
+// spaces, so it can't take their clicks (see Menu Bar Over The Spaces).
+// It also switches spaces on press (see Menu Bar Over The Spaces). SIGUSR2
+// tells it the spaces moved (icons added or removed).
+//
 // SIGUSR1 re-sends the current battery state (used after a reload or wake).
 // The helper exits once sketchybar can no longer be reached, and restarts the
 // Lua config when it stops responding (see the watchdog below).
@@ -294,6 +299,251 @@ static void send_battery(bool force) {
 
 static void power_sources_changed(void* context) { send_battery(false); }
 
+// ── Menu Bar Over The Spaces ─────────────────────────────────────────────────
+// The macOS menu bar is set to hide. It slides down over sketchybar when the
+// pointer touches the top edge and stays while the pointer is within its
+// height, so a click meant for a space lands on it. While the pointer is over
+// the spaces, the menu bar is made fully transparent, which also lets clicks
+// through to sketchybar; anywhere else it shows and works as usual. Its menus
+// (File, Edit…) sit over the spaces too: while one of them is open, it stays,
+// so the pointer can slide from menu to menu. Not in a native fullscreen
+// space: there the menu bar is the only one.
+//
+// A press on a space switches to it right away, like the macOS menu bar acts
+// on press: sketchybar only reports a click once the button is released, a
+// tenth of a second later (its click handler stays, for app icons and right
+// clicks, and skips a space that is already focused).
+//
+// The pointer is followed with a listen-only event tap: sketchybar itself
+// stops seeing it once the menu bar covers the bar. Nothing on this path waits
+// on another process: the spaces' position is cached and refreshed in the
+// background, and yabai runs in the background too.
+extern int SLSMainConnectionID(void);
+extern CGError SLSSetMenuBarInsetAndAlpha(int cid, double unused1, double unused2, float alpha);
+extern CFUUIDRef CGDisplayCreateUUIDFromDisplayID(uint32_t did);
+extern uint64_t SLSManagedDisplayGetCurrentSpace(int cid, CFStringRef uuid);
+extern int SLSSpaceGetType(int cid, uint64_t sid);
+
+#define BAR_HEIGHT       34 // sketchybar/bar.lua
+#define MAX_RECTS        8
+#define MAX_SPACES       10 // sketchybar/items/spaces.lua
+#define MAX_SEGMENTS     (MAX_SPACES * 2)
+#define SPACE_FULLSCREEN 4
+
+struct rects {
+  CGRect track[MAX_RECTS];          // the whole spaces control, per display
+  int track_count;
+  CGRect segment[MAX_SEGMENTS];     // one space's capsule (number + icons)
+  int segment_space[MAX_SEGMENTS];  // its space index
+  int segment_count;
+};
+
+static int connection;
+static struct rects spaces;        // the spaces track on each display (main queue only)
+static bool in_band = false;       // pointer within the bar's height
+static bool fullscreen = false;    // the display under the pointer shows a fullscreen app
+static bool menubar_clear = false;
+static dispatch_queue_t query_queue, yabai_queue;
+static bool query_running = false, query_again = false;
+
+static void set_menubar_clear(bool clear) {
+  if (clear == menubar_clear) return;
+  menubar_clear = clear;
+  SLSSetMenuBarInsetAndAlpha(connection, 0, 1, clear ? 0.0f : 1.0f);
+}
+
+// `sketchybar --query <item>`: "bounding_rects": { "display-1": { "origin":
+// [ x, y ], "size": [ w, h ] }, … } with one rect per display it shows on
+static int query_rects(const char *item, CGRect *rects, int max) {
+  char output[8192];
+  char *const argv[] = { "sketchybar", "--query", (char *)item, NULL };
+  if (run(argv, output, sizeof(output)) != 0) return 0;
+
+  int count = 0;
+  char *cursor = strstr(output, "\"bounding_rects\"");
+  // The rects end where the bracket's members start
+  char *end = cursor ? strstr(cursor, "\"bracket\":") : NULL;
+  if (end) *end = '\0';
+  while (cursor && count < max && (cursor = strstr(cursor, "\"origin\""))) {
+    double x, y, w, h;
+    char *size = strstr(cursor, "\"size\"");
+    if (!size) break;
+    if (sscanf(strchr(cursor, '[') + 1, "%lf , %lf", &x, &y) == 2
+        && sscanf(strchr(size, '[') + 1, "%lf , %lf", &w, &h) == 2)
+      rects[count++] = CGRectMake(x, y, w, h);
+    cursor = size;
+  }
+  return count;
+}
+
+// ~3 ms per item, in the background
+static struct rects query_spaces(void) {
+  struct rects result = { .track_count = 0, .segment_count = 0 };
+  result.track_count = query_rects("spaces.track", result.track, MAX_RECTS);
+  for (int space = 1; space <= MAX_SPACES && result.track_count > 0; space++) {
+    char item[32];
+    snprintf(item, sizeof(item), "segment.%d", space);
+    CGRect found[MAX_RECTS];
+    int n = query_rects(item, found, MAX_RECTS);
+    for (int i = 0; i < n && result.segment_count < MAX_SEGMENTS; i++) {
+      result.segment[result.segment_count] = found[i];
+      result.segment_space[result.segment_count++] = space;
+    }
+  }
+  return result;
+}
+
+static void pointer_moved(CGPoint point);
+
+// Main queue. The track grows and shrinks with the app icons: refreshed when
+// the pointer enters the bar and when sketchybar redraws the spaces (SIGUSR2)
+static void refresh_spaces(void) {
+  if (query_running) { query_again = true; return; }
+  query_running = true;
+  dispatch_async(query_queue, ^{
+    struct rects fresh = query_spaces();
+    dispatch_async(dispatch_get_main_queue(), ^{
+      query_running = false;
+      // An empty answer (sketchybar reloading) keeps the last known position
+      if (fresh.track_count > 0) spaces = fresh;
+      if (query_again) { query_again = false; refresh_spaces(); }
+      // Apply right away if the pointer is already in the bar
+      CGEventRef now = CGEventCreate(NULL);
+      if (now) { pointer_moved(CGEventGetLocation(now)); CFRelease(now); }
+    });
+  });
+}
+
+static bool fullscreen_at(CGDirectDisplayID display) {
+  CFUUIDRef uuid = CGDisplayCreateUUIDFromDisplayID(display);
+  if (!uuid) return false;
+  CFStringRef string = CFUUIDCreateString(NULL, uuid);
+  CFRelease(uuid);
+  uint64_t space = SLSManagedDisplayGetCurrentSpace(connection, string);
+  CFRelease(string);
+  return space && SLSSpaceGetType(connection, space) == SPACE_FULLSCREEN;
+}
+
+// A menu of the menu bar is open: a window at the pop-up menu level (~1 ms)
+static bool menu_open(void) {
+  CFArrayRef windows = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements,
+                                                  kCGNullWindowID);
+  if (!windows) return false;
+  int menu_level = CGWindowLevelForKey(kCGPopUpMenuWindowLevelKey);
+  bool open = false;
+  for (CFIndex i = 0; i < CFArrayGetCount(windows) && !open; i++) {
+    CFNumberRef layer = CFDictionaryGetValue(CFArrayGetValueAtIndex(windows, i), kCGWindowLayer);
+    int value = 0;
+    if (layer && CFNumberGetValue(layer, kCFNumberIntType, &value)) open = value == menu_level;
+  }
+  CFRelease(windows);
+  return open;
+}
+
+// Within the rect's width and above its bottom: the rect starts at the top of
+// the bar, and the screen edge above it counts too
+static bool in_column(CGRect rect, CGPoint point) {
+  return point.x >= rect.origin.x && point.x < rect.origin.x + rect.size.width
+         && point.y >= rect.origin.y - BAR_HEIGHT && point.y < rect.origin.y + rect.size.height;
+}
+
+static void pointer_moved(CGPoint point) {
+  CGDirectDisplayID display;
+  uint32_t count = 0;
+  bool band = CGGetDisplaysWithPoint(point, 1, &display, &count) == kCGErrorSuccess && count > 0
+              && point.y - CGDisplayBounds(display).origin.y < BAR_HEIGHT;
+
+  if (!band) {
+    in_band = false;
+    set_menubar_clear(false);
+    return;
+  }
+  if (!in_band) {
+    in_band = true;
+    fullscreen = fullscreen_at(display);
+    refresh_spaces(); // the cached position is used meanwhile
+  }
+
+  bool over = false;
+  for (int i = 0; i < spaces.track_count && !over; i++) over = in_column(spaces.track[i], point);
+  // Already clear: nothing over the spaces can open a menu of the menu bar
+  if (over && !fullscreen && (menubar_clear || !menu_open())) set_menubar_clear(true);
+  else set_menubar_clear(false);
+}
+
+static CFMachPortRef pointer_tap;
+
+// Left press on a space while the menu bar is out of the way (transparent):
+// focus that space now
+static void pointer_pressed(CGPoint point) {
+  pointer_moved(point);
+  if (!menubar_clear) return;
+  for (int i = 0; i < spaces.segment_count; i++) {
+    if (!in_column(spaces.segment[i], point)) continue;
+    int target = spaces.segment_space[i];
+    dispatch_async(yabai_queue, ^{
+      char space[8];
+      snprintf(space, sizeof(space), "%d", target);
+      char *const argv[] = { "yabai", "-m", "space", "--focus", space, NULL };
+      run(argv, NULL, 0); // fails harmlessly on the focused space
+    });
+    return;
+  }
+}
+
+static CGEventRef pointer_event(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void *context) {
+  if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
+    CGEventTapEnable(pointer_tap, true);
+  } else if (type == kCGEventLeftMouseDown) {
+    pointer_pressed(CGEventGetLocation(event));
+  } else {
+    pointer_moved(CGEventGetLocation(event));
+  }
+  return event;
+}
+
+static void restore_menubar(void) { SLSSetMenuBarInsetAndAlpha(connection, 0, 1, 1.0f); }
+
+static void watch_pointer(void) {
+  connection = SLSMainConnectionID();
+  query_queue = dispatch_queue_create("bar_events.spaces", DISPATCH_QUEUE_SERIAL);
+  yabai_queue = dispatch_queue_create("bar_events.yabai", DISPATCH_QUEUE_SERIAL);
+  // The menu bar back as it should be, whatever a previous instance left, and
+  // again whenever this one exits
+  restore_menubar();
+  atexit(restore_menubar);
+
+  // Button releases too: a click can open or close a menu without a move
+  CGEventMask mask = CGEventMaskBit(kCGEventMouseMoved) | CGEventMaskBit(kCGEventLeftMouseDragged)
+                   | CGEventMaskBit(kCGEventRightMouseDragged) | CGEventMaskBit(kCGEventLeftMouseDown)
+                   | CGEventMaskBit(kCGEventLeftMouseUp)
+                   | CGEventMaskBit(kCGEventRightMouseUp);
+  pointer_tap = CGEventTapCreate(kCGSessionEventTap, kCGTailAppendEventTap, kCGEventTapOptionListenOnly,
+                                 mask, pointer_event, NULL);
+  if (!pointer_tap) {
+    log_line("no event tap: the menu bar stays over the spaces");
+    return;
+  }
+  CFRunLoopSourceRef source = CFMachPortCreateRunLoopSource(NULL, pointer_tap, 0);
+  CFRunLoopAddSource(CFRunLoopGetMain(), source, kCFRunLoopCommonModes);
+  CFRelease(source);
+
+  // sketchybar redrew the spaces (new icons): read their position again
+  signal(SIGUSR2, SIG_IGN);
+  dispatch_source_t moved = dispatch_source_create(DISPATCH_SOURCE_TYPE_SIGNAL, SIGUSR2, 0,
+                                                   dispatch_get_main_queue());
+  dispatch_source_set_event_handler(moved, ^{ refresh_spaces(); });
+  dispatch_resume(moved);
+  refresh_spaces();
+
+  // pkill on reload: don't leave the menu bar transparent
+  signal(SIGTERM, SIG_IGN);
+  dispatch_source_t term = dispatch_source_create(DISPATCH_SOURCE_TYPE_SIGNAL, SIGTERM, 0,
+                                                  dispatch_get_main_queue());
+  dispatch_source_set_event_handler(term, ^{ exit(0); });
+  dispatch_resume(term);
+}
+
 int main(void) {
   signal(SIGUSR1, SIG_IGN);
   dispatch_source_t resend = dispatch_source_create(DISPATCH_SOURCE_TYPE_SIGNAL, SIGUSR1, 0,
@@ -313,6 +563,7 @@ int main(void) {
   schedule_clock_tick();
   dispatch_resume(clock_timer);
 
+  watch_pointer();
   watchdog_quiet();
   send_battery(true);
   CFRunLoopRun();
