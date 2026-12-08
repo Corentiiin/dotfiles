@@ -116,16 +116,22 @@ sketchybar est recompilé avec un correctif (`sketchybar/patches/`) : sans lui, 
 ~/.config/sketchybar/patches/install.sh
 ```
 
+Sur macOS 27, yabai est recompilé avec un correctif (`yabai/patches/`), car la version officielle ne gère pas encore le scripting addition sur ce système. Sans le correctif, changer, créer, supprimer ou déplacer un espace ne fait rien. Le correctif ajoute les motifs du Dock de macOS 27 et passe par SkyLight pour réordonner les espaces, puisque WindowManager gère désormais leur ordre. Le script recompile yabai au commit indiqué dans `install.sh`, remplace le binaire Homebrew, désinstalle l'ancien scripting addition et met à jour la règle sudoers. Il est à relancer après chaque `brew upgrade yabai` (annulation : `brew reinstall yabai` puis `sudo yabai --uninstall-sa`) :
+
+```sh
+~/.config/yabai/patches/install.sh
+```
+
 Le scripting addition de yabai demande de désactiver SIP en partie, et une règle sudoers liée au sha256 du binaire. Elle est à régénérer après chaque `brew upgrade yabai` :
 
 ```sh
 echo "$(whoami) ALL=(root) NOPASSWD: sha256:$(shasum -a 256 $(which yabai) | cut -d " " -f 1) $(which yabai) --load-sa" | sudo tee /private/etc/sudoers.d/yabai
 ```
 
-Après une mise à jour, yabai doit aussi être autorisé de nouveau dans Réglages Système → Confidentialité et sécurité → Accessibilité.
+Après une mise à jour, yabai doit aussi être autorisé de nouveau dans Réglages Système → Confidentialité et sécurité → Accessibilité : retirer l'entrée avec « − » puis la rajouter avec « + », la case cochée ne suffit pas. Pour relancer yabai ensuite, `launchctl kickstart -k gui/$(id -u)/com.asmvik.yabai` est plus fiable que `yabai --restart-service`.
 
 Avec un deuxième écran, il faut régler Réglages Système → Bureau et Dock → « Cliquer sur le fond d'écran pour afficher le bureau » sur « Uniquement dans Stage Manager ». Pour activer un écran sans fenêtre, yabai clique au centre du fond d'écran : avec le réglage par défaut, ce clic écarte toutes les fenêtres, et yabai refuse ensuite tout changement d'espace tant qu'on n'a pas recliqué sur le fond d'écran.
 
 ### Compatibilité
 
-Testé sur macOS 26.5 avec yabai 7.1.25 et sketchybar 2.24.1. Aucune version officielle de yabai ne gère macOS 27 pour l'instant : le changement d'espace et le scripting addition n'y fonctionnent pas.
+Testé sur macOS 26.5 avec yabai 7.1.25 et sketchybar 2.24.1, et sur macOS 27.2.1 avec yabai compilé depuis `yabai/patches/`, sur un et deux écrans.

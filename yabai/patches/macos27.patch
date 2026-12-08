@@ -1,0 +1,351 @@
+diff --git a/makefile b/makefile
+index ba47be3..c7d6bc6 100644
+--- a/makefile
++++ b/makefile
+@@ -27,7 +27,7 @@ tsan: clean-build $(BINS)
+ install: BUILD_FLAGS=-std=c11 -Wall -Wextra -DNDEBUG -O3 -fvisibility=hidden -mmacosx-version-min=11.0 -fno-objc-arc -arch x86_64 -arch arm64 -sectcreate __TEXT __info_plist $(INFO_PLIST)
+ install: clean-build $(BINS)
+ 
+-$(OSAX_SRC): $(OSAX_PATH)/loader.m $(OSAX_PATH)/payload.m
++$(OSAX_SRC): $(OSAX_PATH)/loader.m $(OSAX_PATH)/payload.m $(OSAX_PATH)/arm64_payload.m $(OSAX_PATH)/x64_payload.m $(OSAX_PATH)/common.h
+ 	xcrun clang $(OSAX_PATH)/payload.m -shared -fPIC -O3 -mmacosx-version-min=11.0 -arch x86_64 -arch arm64e -o $(OSAX_PATH)/payload $(FRAMEWORK_PATH) -framework SkyLight -framework Foundation -framework Carbon
+ 	xcrun clang $(OSAX_PATH)/loader.m -O3 -mmacosx-version-min=11.0 -arch x86_64 -arch arm64e -o $(OSAX_PATH)/loader -framework Cocoa
+ 	xxd -i -a $(OSAX_PATH)/payload $(OSAX_PATH)/payload_bin.c
+diff --git a/src/misc/extern.h b/src/misc/extern.h
+index 1d5fcf9..c9fedbf 100644
+--- a/src/misc/extern.h
++++ b/src/misc/extern.h
+@@ -61,6 +61,7 @@ extern CFArrayRef SLSCopyManagedDisplaySpaces(int cid);
+ extern CGError SLSProcessAssignToSpace(int cid, pid_t pid, uint64_t sid);
+ extern CGError SLSProcessAssignToAllSpaces(int cid, pid_t pid);
+ extern void SLSMoveWindowsToManagedSpace(int cid, CFArrayRef window_list, uint64_t sid);
++extern CGError SLSMoveManagedSpaceToDisplayIndex(int cid, uint64_t sid, CFStringRef display_uuid, uint32_t index) __attribute__((weak_import));
+ extern CGError CoreDockSendNotification(CFStringRef notification, int unknown);
+ extern CGError SLSMoveWindow(int cid, uint32_t wid, CGPoint *point);
+ extern CFArrayRef SLSCopyAssociatedWindows(int cid, uint32_t wid);
+diff --git a/src/osax/arm64_payload.m b/src/osax/arm64_payload.m
+index b0d19ac..3830597 100644
+--- a/src/osax/arm64_payload.m
++++ b/src/osax/arm64_payload.m
+@@ -5,7 +5,9 @@
+     __asm__("mov x0, %0\n""mov x1, %1\n""mov x2, %2\n""mov x20, %3\n" : :"r"(v0), "r"(v1), "r"(v2), "r"(v3) :"x0", "x1", "x2", "x20"); ((void (*)())(func))();
+ 
+ uint64_t get_dock_spaces_offset(NSOperatingSystemVersion os_version) {
+-    if (os_version.majorVersion == 26) {
++    if (os_version.majorVersion == 27) {
++        return 0x20000;
++    } else if (os_version.majorVersion == 26) {
+         return 0x30000;
+     } else if (os_version.majorVersion == 15) {
+         return os_version.minorVersion >= 4 ? 0x1f0000 : 0x200000;
+@@ -21,7 +23,9 @@ uint64_t get_dock_spaces_offset(NSOperatingSystemVersion os_version) {
+ }
+ 
+ uint64_t get_dppm_offset(NSOperatingSystemVersion os_version) {
+-    if (os_version.majorVersion == 26) {
++    if (os_version.majorVersion == 27) {
++        return 0; // DPDesktopPictureManager is gone: the Swift WallpaperAgentDesktopPictureManager follows spaces on its own
++    } else if (os_version.majorVersion == 26) {
+         return 0x70000;
+     } else if (os_version.majorVersion == 15) {
+         return 0x250000;
+@@ -37,7 +41,9 @@ uint64_t get_dppm_offset(NSOperatingSystemVersion os_version) {
+ }
+ 
+ uint64_t get_fix_animation_offset(NSOperatingSystemVersion os_version) {
+-    if (os_version.majorVersion == 26) {
++    if (os_version.majorVersion == 27) {
++        return 0x170000;
++    } else if (os_version.majorVersion == 26) {
+         return 0x250000;
+     } else if (os_version.majorVersion == 15) {
+         return 0x250000;
+@@ -53,7 +59,9 @@ uint64_t get_fix_animation_offset(NSOperatingSystemVersion os_version) {
+ }
+ 
+ uint64_t get_add_space_offset(NSOperatingSystemVersion os_version) {
+-    if (os_version.majorVersion == 26) {
++    if (os_version.majorVersion == 27) {
++        return 0x170000;
++    } else if (os_version.majorVersion == 26) {
+         return 0x250000;
+     } else if (os_version.majorVersion == 15) {
+         return 0x250000;
+@@ -69,7 +77,9 @@ uint64_t get_add_space_offset(NSOperatingSystemVersion os_version) {
+ }
+ 
+ uint64_t get_remove_space_offset(NSOperatingSystemVersion os_version) {
+-    if (os_version.majorVersion == 26) {
++    if (os_version.majorVersion == 27) {
++        return 0x120000;
++    } else if (os_version.majorVersion == 26) {
+         return 0x1e0000;
+     } else if (os_version.majorVersion == 15) {
+         return 0x1c0000;
+@@ -85,7 +95,9 @@ uint64_t get_remove_space_offset(NSOperatingSystemVersion os_version) {
+ }
+ 
+ uint64_t get_move_space_offset(NSOperatingSystemVersion os_version) {
+-    if (os_version.majorVersion == 26) {
++    if (os_version.majorVersion == 27) {
++        return 0; // moved through SkyLight on 27, see space_manager.c
++    } else if (os_version.majorVersion == 26) {
+         return 0x1c0000;
+     } else if (os_version.majorVersion == 15) {
+         return 0x1c0000;
+@@ -101,7 +113,9 @@ uint64_t get_move_space_offset(NSOperatingSystemVersion os_version) {
+ }
+ 
+ uint64_t get_set_front_window_offset(NSOperatingSystemVersion os_version) {
+-    if (os_version.majorVersion == 26) {
++    if (os_version.majorVersion == 27) {
++        return 0; // gone on 27.2
++    } else if (os_version.majorVersion == 26) {
+         return 0x10000;
+     } else if (os_version.majorVersion == 15) {
+         return 0x35000;
+@@ -117,7 +131,10 @@ uint64_t get_set_front_window_offset(NSOperatingSystemVersion os_version) {
+ }
+ 
+ const char *get_dock_spaces_pattern(NSOperatingSystemVersion os_version) {
+-    if (os_version.majorVersion == 26) {
++    if (os_version.majorVersion == 27) {
++        // Same adrp/add/ldr of the Spaces global as on 26 (doBindingCommand:display:)
++        return "?8 ?? ?? ?? 08 ?? ?? 91 00 01 40 F9 E2 03 13 AA ?? ?? ?? 94 ?? ?? ?? ?? 08";
++    } else if (os_version.majorVersion == 26) {
+         // Pulling out of doBindingCommand:display (search decompiled text in ghidra) function.
+         return "?8 ?? ?? ?? 08 ?? ?? 91 00 01 40 F9 E2 03 13 AA ?? ?? ?? 94 ?? ?? ?? ?? 08";
+     } else if (os_version.majorVersion == 15) {
+@@ -137,7 +154,9 @@ uint64_t get_set_front_window_offset(NSOperatingSystemVersion os_version) {
+ }
+ 
+ const char *get_dppm_pattern(NSOperatingSystemVersion os_version) {
+-    if (os_version.majorVersion == 26) {
++    if (os_version.majorVersion == 27) {
++        return NULL;
++    } else if (os_version.majorVersion == 26) {
+         //Pulling from function 'DPRemoteConnection::_handleEvent:'
+         return "?? ?? 00 ?? 08 ?? ?? 91 00 01 40 F9 E2 03 16 AA E3 03 19 AA ?? ?? ?? 94";
+     } else if (os_version.majorVersion == 15) {
+@@ -157,7 +176,9 @@ uint64_t get_set_front_window_offset(NSOperatingSystemVersion os_version) {
+ }
+ 
+ const char *get_fix_animation_pattern(NSOperatingSystemVersion os_version) {
+-    if (os_version.majorVersion == 26) {
++    if (os_version.majorVersion == 27) {
++        return "00 10 6A 1E A8 ?? ?? D1 ?? 01 ?? F8";
++    } else if (os_version.majorVersion == 26) {
+         return "00 10 6A 1E A8 ?? ?? D1 ?? 01 ?? F8";
+     } else if (os_version.majorVersion == 15) {
+         return "00 10 6A 1E A8 ?? ?? D1 ?? 01 ?? F8";
+@@ -173,7 +194,10 @@ uint64_t get_set_front_window_offset(NSOperatingSystemVersion os_version) {
+ }
+ 
+ const char *get_add_space_pattern(NSOperatingSystemVersion os_version) {
+-    if (os_version.majorVersion == 26) {
++    if (os_version.majorVersion == 27) {
++        // DisplaySpaces method: x0 = new ManagedSpace, x20 = DisplaySpaces (same convention as 26)
++        return "?? ?? ?? ?? E1 03 1E AA ?? ?? ?? 97 FE 03 01 AA FD 7B ?? A9 FD ?? ?? 91 F3 03 14 AA F5 03 00 AA";
++    } else if (os_version.majorVersion == 26) {
+         if (os_version.minorVersion >= 4) {
+             return "7F 23 03 D5 E1 03 1E AA ?? ?? ?? 97 FE 03 01 AA FD 7B 05 A9 FD 43 01 91 F3 03 14 AA F5 03";
+         }
+@@ -192,7 +216,9 @@ uint64_t get_set_front_window_offset(NSOperatingSystemVersion os_version) {
+ }
+ 
+ const char *get_remove_space_pattern(NSOperatingSystemVersion os_version) {
+-    if (os_version.majorVersion == 26) {
++    if (os_version.majorVersion == 27) {
++        return "?? ?? ?? ?? FF ?? ?? D1 FC ?? ?? A9 FA ?? ?? A9 F8 ?? ?? A9 F6 ?? ?? A9 F4 ?? ?? A9 FD ?? ?? A9 FD ?? ?? 91 ?? 03 03 AA F5 03 02 AA F4 03 01 AA";
++    } else if (os_version.majorVersion == 26) {
+         return "7F 23 03 D5 FF ?? ?? D1 FC ?? ?? A9 FA ?? ?? A9 F8 ?? ?? A9 F6 ?? ?? A9 F4 ?? ?? A9 FD ?? ?? A9 FD ?? ?? 91 ?? 03 03 AA F5 03 02 AA F4 03 01 AA";
+     } else if (os_version.majorVersion == 15) {
+         return "7F 23 03 D5 FF 83 ?? D1 FC 6F ?? A9 FA 67 ?? A9 F8 5F ?? A9 F6 57 ?? A9 F4 4F ?? A9 FD 7B ?? A9 FD 43 ?? 91 ?? 03 03 AA ?? 03 02 AA ?? 03 01 AA ?? 03 00 AA ?? ?? ?? AA";
+@@ -208,7 +234,9 @@ uint64_t get_set_front_window_offset(NSOperatingSystemVersion os_version) {
+ }
+ 
+ const char *get_move_space_pattern(NSOperatingSystemVersion os_version) {
+-    if (os_version.majorVersion == 26) {
++    if (os_version.majorVersion == 27) {
++        return NULL;
++    } else if (os_version.majorVersion == 26) {
+         return "7F 23 03 D5 E3 03 1E AA ?? ?? ?? 97 FE 03 03 AA FD 7B ?? A9 FD ?? ?? 91 F6 03 14 AA";
+     } else if (os_version.majorVersion == 15) {
+         return "7F 23 03 D5 E3 03 1E AA ?? ?? FF 97 FE 03 03 AA FD 7B 06 A9 FD 83 01 91 F6 03 14 AA F4 03 02 AA FB 03 01 AA FA 03 00 AA ?? 13 00 ?? E8 ?? ?? F9 19 68 68 F8 E0 03 19 AA E1 03 16 AA";
+@@ -228,7 +256,9 @@ uint64_t get_set_front_window_offset(NSOperatingSystemVersion os_version) {
+ }
+ 
+ const char *get_set_front_window_pattern(NSOperatingSystemVersion os_version) {
+-    if (os_version.majorVersion == 26) {
++    if (os_version.majorVersion == 27) {
++        return NULL;
++    } else if (os_version.majorVersion == 26) {
+         return "21 ?? ?? 34 7F 23 03 D5 FF ?? 01 D1 F6 ?? 04 A9 F4 ?? 05 A9 FD ?? 06 A9 FD ?? 01 91";
+     } else if (os_version.majorVersion == 15) {
+         return "7F 23 03 D5 FF ?? 02 D1 F6 57 ?? A9 F4 4F ?? A9 FD 7B ?? A9 FD ?? 02 91 ?? ?? 00 ?? 08 ?? ?? F9";
+diff --git a/src/osax/common.h b/src/osax/common.h
+index 2941071..39b0c4a 100644
+--- a/src/osax/common.h
++++ b/src/osax/common.h
+@@ -4,7 +4,7 @@
+ #define SA_SOCKET_PATH_FMT "/tmp/yabai-sa_%s.socket"
+ #define SA_SOCKET_BUFF_LEN 0x1000
+ 
+-#define OSAX_VERSION                "2.1.30"
++#define OSAX_VERSION                "2.1.32"
+ 
+ #define OSAX_ATTRIB_DOCK_SPACES     0x01
+ #define OSAX_ATTRIB_DPPM            0x02
+diff --git a/src/osax/payload.m b/src/osax/payload.m
+index b4d6768..9e9772e 100644
+--- a/src/osax/payload.m
++++ b/src/osax/payload.m
+@@ -86,6 +86,7 @@
+ static uint64_t set_front_window_fp;
+ static uint64_t animation_time_addr;
+ static bool macOSSequoia;
++static bool macOSGoldenGate;
+ 
+ static pthread_t daemon_thread;
+ static int daemon_sockfd;
+@@ -256,6 +257,10 @@ static bool verify_os_version(NSOperatingSystemVersion os_version)
+         NSLog(@"[yabai-sa] Detected Tahoe Preview... flagging 'macOSSequoia=true.'");
+         macOSSequoia = true;
+         return true; // Tahoe preview
++    } else if (os_version.majorVersion == 27) {
++        macOSSequoia = true;
++        macOSGoldenGate = true;
++        return true; // Golden Gate 27.0
+     }
+ 
+     NSLog(@"[yabai-sa] spaces functionality is only supported on macOS Monterey 12.0.0+, and Ventura 13.0.0+, Sonoma 14.0.0+, and Sequoia 15.0");
+@@ -566,9 +571,15 @@ static void do_space_focus(char *message)
+ 
+     if (dest_space_id) {
+         CFStringRef dest_display = SLSCopyManagedDisplayForSpace(SLSMainConnectionID(), dest_space_id);
+-        id source_space = macOSSequoia
+-                        ? ((id (*)(id, SEL, CFStringRef)) objc_msgSend)(dock_spaces, @selector(currentSpaceForDisplayUUID:), dest_display)
+-                        : ((id (*)(id, SEL, CFStringRef)) objc_msgSend)(dock_spaces, @selector(currentSpaceforDisplayUUID:), dest_display);
++        id source_space;
++        if (macOSGoldenGate) {
++            unsigned display_id = ((unsigned (*)(id, SEL, uint64_t)) objc_msgSend)(dock_spaces, @selector(displayForSPID:), dest_space_id);
++            source_space = ((id (*)(id, SEL, unsigned)) objc_msgSend)(dock_spaces, @selector(currentSpaceForDisplay:), display_id);
++        } else {
++            source_space = macOSSequoia
++                         ? ((id (*)(id, SEL, CFStringRef)) objc_msgSend)(dock_spaces, @selector(currentSpaceForDisplayUUID:), dest_display)
++                         : ((id (*)(id, SEL, CFStringRef)) objc_msgSend)(dock_spaces, @selector(currentSpaceforDisplayUUID:), dest_display);
++        }
+         uint64_t source_space_id = get_space_id(source_space);
+ 
+         if (source_space_id != dest_space_id) {
+@@ -941,6 +952,16 @@ static void do_handshake(int sockfd)
+     if (set_front_window_fp)               attrib |= OSAX_ATTRIB_SET_WINDOW;
+     if (animation_time_addr)               attrib |= OSAX_ATTRIB_ANIM_TIME;
+ 
++    //
++    // NOTE: macOS 27 dropped DPDesktopPictureManager (the Swift wallpaper manager follows
++    // spaces on its own) and the setFrontWindow function. Space order now lives in
++    // WindowManager: the Dock's own move function only updates the Dock's copy, so yabai
++    // moves spaces through SkyLight instead. None of the three is needed there, so report
++    // them as present to let yabai accept the payload.
++    //
++
++    if (macOSGoldenGate) attrib |= OSAX_ATTRIB_DPPM | OSAX_ATTRIB_SET_WINDOW | OSAX_ATTRIB_MOV_SPACE;
++
+     char bytes[BUFSIZ] = {};
+     int version_length = strlen(OSAX_VERSION);
+     int attrib_length = sizeof(uint32_t);
+diff --git a/src/space_manager.c b/src/space_manager.c
+index 9d5bef2..b480022 100644
+--- a/src/space_manager.c
++++ b/src/space_manager.c
+@@ -798,6 +798,46 @@ static enum space_op_error space_manager_swap_space_with_space_on_display(uint32
+     return SPACE_OP_ERROR_SUCCESS;
+ }
+ 
++//
++// NOTE: On macOS 27 (Golden Gate) the order of spaces lives in WindowManager. The Dock's own
++// move function only updates the Dock's copy, but SkyLight forwards this call to WindowManager,
++// so it works without the scripting-addition. The index is the final position of the space in
++// the display's list (fullscreen spaces included), and calls are applied in order, so a
++// sequence of moves can be computed from a single snapshot.
++//
++static int space_manager_display_space_index(uint64_t *space_list, int count, uint64_t sid)
++{
++    for (int i = 0; i < count; ++i) {
++        if (space_list[i] == sid) return i;
++    }
++    return -1;
++}
++
++static bool space_manager_move_space_to_display_index(uint64_t sid, uint64_t display_sid, int index)
++{
++    if (!SLSMoveManagedSpaceToDisplayIndex || index < 0) return false;
++
++    CFStringRef uuid = SLSCopyManagedDisplayForSpace(g_connection, display_sid);
++    if (!uuid) return false;
++
++    bool result = SLSMoveManagedSpaceToDisplayIndex(g_connection, sid, uuid, index) == kCGErrorSuccess;
++    CFRelease(uuid);
++    return result;
++}
++
++static enum space_op_error space_manager_swap_space_with_space_goldengate(uint32_t did, uint64_t acting_sid, uint64_t selector_sid)
++{
++    int count = 0;
++    uint64_t *space_list = display_space_list(did, &count);
++    int acting_index = space_manager_display_space_index(space_list, count, acting_sid);
++    int selector_index = space_manager_display_space_index(space_list, count, selector_sid);
++
++    bool success = space_manager_move_space_to_display_index(acting_sid, acting_sid, selector_index) &&
++                   space_manager_move_space_to_display_index(selector_sid, selector_sid, acting_index);
++
++    return success ? SPACE_OP_ERROR_SUCCESS : SPACE_OP_ERROR_SCRIPTING_ADDITION;
++}
++
+ enum space_op_error space_manager_swap_space_with_space(uint64_t acting_sid, uint64_t selector_sid)
+ {
+     bool is_in_mc = mission_control_is_active();
+@@ -812,6 +852,8 @@ enum space_op_error space_manager_swap_space_with_space(uint64_t acting_sid, uin
+     bool is_animating = display_manager_display_is_animating(acting_did);
+     if (is_animating) return SPACE_OP_ERROR_DISPLAY_IS_ANIMATING;
+ 
++    if (workspace_is_macos_goldengate()) return space_manager_swap_space_with_space_goldengate(acting_did, acting_sid, selector_sid);
++
+     uint64_t acting_prev_sid = space_manager_prev_space(acting_sid);
+     uint64_t selector_prev_sid = space_manager_prev_space(selector_sid);
+ 
+@@ -862,6 +904,13 @@ enum space_op_error space_manager_move_space_to_space(uint64_t acting_sid, uint6
+     bool is_animating = display_manager_display_is_animating(acting_did);
+     if (is_animating) return SPACE_OP_ERROR_DISPLAY_IS_ANIMATING;
+ 
++    if (workspace_is_macos_goldengate()) {
++        int count = 0;
++        uint64_t *space_list = display_space_list(acting_did, &count);
++        int selector_index = space_manager_display_space_index(space_list, count, selector_sid);
++        return space_manager_move_space_to_display_index(acting_sid, selector_sid, selector_index) ? SPACE_OP_ERROR_SUCCESS : SPACE_OP_ERROR_SCRIPTING_ADDITION;
++    }
++
+     uint64_t acting_prev_sid = space_manager_prev_space(acting_sid);
+     uint64_t selector_prev_sid = space_manager_prev_space(selector_sid);
+ 
+@@ -911,6 +960,19 @@ enum space_op_error space_manager_move_space_to_display(struct space_manager *sm
+ 
+     bool focus_space = sid == space_manager_active_space();
+ 
++    if (workspace_is_macos_goldengate()) {
++        int count = 0;
++        display_space_list(did, &count);
++        if (space_manager_move_space_to_display_index(sid, d_sid, count)) {
++            space_manager_mark_view_invalid(sm, sid);
++            if (focus_space) {
++                space_manager_focus_space(sid);
++            }
++            return SPACE_OP_ERROR_SUCCESS;
++        }
++        return SPACE_OP_ERROR_SCRIPTING_ADDITION;
++    }
++
+     if (scripting_addition_move_space_to_display(sid, d_sid,  focus_space ? space_manager_prev_space(sid) : 0, focus_space ? 1 : 0)) {
+         space_manager_mark_view_invalid(sm, sid);
+         if (focus_space) {
