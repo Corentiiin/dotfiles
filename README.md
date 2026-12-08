@@ -36,7 +36,7 @@ De gauche à droite :
 | Pomme | Logo Apple | Ouvre le vrai menu Apple |
 | Espaces | Un segment par espace : son numéro et les icônes des apps ouvertes dessus (5 au plus, puis `+n`). L'espace actif est surligné, et l'app au premier plan est marquée d'un petit point sous son icône, comme dans le Dock. | Va sur l'espace. Clic sur une icône : va directement sur cette fenêtre. Molette sur les espaces : espace précédent / suivant. Clic droit sur l'espace 9 ou 10 : le supprime. |
 | App active | Nom de l'app au premier plan, en gras | Ouvre le menu de l'app |
-| Batterie | Pourcentage dans l'icône comme sur macOS 26 : éclair en charge, jaune en mode économie d'énergie, rouge sous 20 % | Menu Batterie : charge, source d'alimentation, autonomie ou temps de charge restant, lien vers les réglages |
+| Batterie | Pourcentage dans l'icône comme sur macOS 26 : éclair sur secteur tant que la batterie n'est pas chargée (même quand la recharge optimisée la met en pause), prise une fois chargée, jaune en mode économie d'énergie, rouge sous 20 % | Menu Batterie : charge, source d'alimentation, autonomie ou temps de charge restant, lien vers les réglages |
 | Wi-Fi | État de la connexion | Menu Wi-Fi : interrupteur, réseau ou partage de connexion, adresse IP, routeur, sécurité |
 | Son | Volume, ou icône des AirPods / HomePod connectés | Menu Son : curseur de volume et choix de la sortie audio. Molette : volume (`⌃` + molette pour un réglage fin). Clic droit : réglages Son. |
 | Horloge | Date et heure (`Sat Oct 31  15:20`) | Ouvre Calendrier |

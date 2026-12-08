@@ -1,10 +1,13 @@
 // battery_icon: draws the macOS 26 menu bar battery with the percentage
 // inside, as a PNG for sketchybar (icon.background.image).
 //
-//   battery_icon <percent> <fill ARGB> <track ARGB> <charging 0|1> <out.png>
+//   battery_icon <percent> <fill ARGB> <track ARGB> <power 0|1|2> <out.png>
+//
+// power: 0 on battery, 1 on the adapter and not yet charged (bolt, also
+// while charging is paused), 2 on the adapter and charged (plug).
 //
 // The body is the track colour and the charged part the fill colour. The
-// digits (plus a bolt while charging) are cut out of both, like macOS: they
+// digits (plus the bolt or plug) are cut out of both, like macOS: they
 // show the wallpaper through the battery. Proportions measured on the macOS
 // 26 menu bar. Drawn at 2x for retina displays; sketchybar shows it at
 // image.scale 0.5.
@@ -32,6 +35,8 @@
 #define BOLT_W    5.0
 #define BOLT_H    8.0
 #define BOLT_GAP  0.75
+#define PLUG_W    5.0
+#define PLUG_H    8.0
 
 static void set_argb(CGContextRef ctx, unsigned long argb)
 {
@@ -95,10 +100,23 @@ static void bolt_path(CGContextRef ctx, CGFloat x, CGFloat y)
     CGContextClosePath(ctx);
 }
 
+static void plug_path(CGContextRef ctx)
+{
+    // powerplug.fill, prongs up, in a PLUG_W x PLUG_H box at the origin
+    CGContextBeginPath(ctx);
+    CGContextAddRect(ctx, CGRectMake(0.14 * PLUG_W, 0.72 * PLUG_H, 0.22 * PLUG_W, 0.28 * PLUG_H));
+    CGContextAddRect(ctx, CGRectMake(0.64 * PLUG_W, 0.72 * PLUG_H, 0.22 * PLUG_W, 0.28 * PLUG_H));
+    CGPathRef head = CGPathCreateWithRoundedRect(CGRectMake(0, 0.30 * PLUG_H, PLUG_W, 0.44 * PLUG_H),
+                                                 0.9, 0.9, NULL);
+    CGContextAddPath(ctx, head);
+    CGPathRelease(head);
+    CGContextAddRect(ctx, CGRectMake(0.36 * PLUG_W, 0, 0.28 * PLUG_W, 0.34 * PLUG_H));
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 6) {
-        fprintf(stderr, "usage: %s <percent> <fill ARGB> <track ARGB> <charging 0|1> <out.png>\n", argv[0]);
+        fprintf(stderr, "usage: %s <percent> <fill ARGB> <track ARGB> <power 0|1|2> <out.png>\n", argv[0]);
         return 1;
     }
 
@@ -107,7 +125,9 @@ int main(int argc, char **argv)
     if (percent > 100) percent = 100;
     unsigned long fill  = strtoul(argv[2], NULL, 16);
     unsigned long track = strtoul(argv[3], NULL, 16);
-    int charging = atoi(argv[4]) != 0;
+    int power = atoi(argv[4]);  // 0 battery, 1 bolt, 2 plug
+    CGFloat symbol_w = power == 1 ? BOLT_W : power == 2 ? PLUG_W : 0;
+    CGFloat symbol_h = power == 1 ? BOLT_H : PLUG_H;
     const char *out = argv[5];
 
     size_t width  = (size_t) (CANVAS_W * SCALE + 0.5);
@@ -144,7 +164,7 @@ int main(int argc, char **argv)
     CGContextAddPath(ctx, nub_path);
     CGContextFillPath(ctx);
 
-    // Digits (and bolt), shrunk until they fit, cut out of the body
+    // Digits (and bolt or plug), shrunk until they fit, cut out of the body
     char text[8];
     snprintf(text, sizeof(text), "%d", percent);
 
@@ -155,7 +175,7 @@ int main(int argc, char **argv)
     for (;;) {
         line = digits_line(text, size);
         ink = CTLineGetImageBounds(line, ctx);
-        total = ink.size.width + (charging ? BOLT_GAP + BOLT_W * size / 10.0 : 0);
+        total = ink.size.width + (symbol_w ? BOLT_GAP + symbol_w * size / 10.0 : 0);
         if (total <= TEXT_MAX || size <= 7.0) break;
         CFRelease(line);
         size -= 0.5;
@@ -168,12 +188,13 @@ int main(int argc, char **argv)
     CGContextSetTextPosition(ctx, left - ink.origin.x, baseline);
     CTLineDraw(line, ctx);
 
-    if (charging) {
-        CGFloat bolt_scale = size / 10.0;
+    if (symbol_w) {
+        CGFloat symbol_scale = size / 10.0;
         CGContextSaveGState(ctx);
-        CGContextTranslateCTM(ctx, left + ink.size.width + BOLT_GAP, (BODY_H - BOLT_H * bolt_scale) / 2);
-        CGContextScaleCTM(ctx, bolt_scale, bolt_scale);
-        bolt_path(ctx, 0, 0);
+        CGContextTranslateCTM(ctx, left + ink.size.width + BOLT_GAP, (BODY_H - symbol_h * symbol_scale) / 2);
+        CGContextScaleCTM(ctx, symbol_scale, symbol_scale);
+        if (power == 1) bolt_path(ctx, 0, 0);
+        else            plug_path(ctx);
         CGContextFillPath(ctx);
         CGContextRestoreGState(ctx);
     }

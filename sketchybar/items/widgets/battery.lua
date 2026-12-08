@@ -51,7 +51,7 @@ local menu = Menu.new(battery)
 hover(battery, function() return menu.is_open end)
 
 -- ── State ─────────────────────────────────────────────────────────────────────
-local state = { percent = nil, charging = false, ac = false, low_power = false }
+local state = { percent = nil, charging = false, charged = false, ac = false, low_power = false }
 
 local function file_exists(path)
   local file = io.open(path, "r")
@@ -78,20 +78,23 @@ local function paint(sync)
     return
   end
 
-  -- Like the macOS menu bar: white (a bolt shows charging), yellow in Low
-  -- Power Mode, red when low and not charging
+  -- Like the macOS menu bar: white (a bolt or plug shows the adapter), yellow in Low
+  -- Power Mode, red when low on battery
   local fill = colors.label
   if state.low_power then
     fill = colors.yellow
-  elseif charge <= 20 and not state.charging then
+  elseif charge <= 20 and not state.ac then
     fill = colors.red
   end
 
-  local bolt = state.charging and 1 or 0
-  local path = string.format("%s/%d_%08x_%d.png", cache_dir, charge, fill, bolt)
+  -- Like macOS: on the adapter, a bolt until the battery is charged (also
+  -- while charging is only paused by Optimized Charging), then a plug
+  local power = 0
+  if state.ac then power = state.charged and 2 or 1 end
+  local path = string.format("%s/%d_%08x_%d.png", cache_dir, charge, fill, power)
   if file_exists(path) then show_image(path); return end
 
-  local command = string.format("'%s' %d %08x %08x %d '%s'", helper, charge, fill, TRACK, bolt, path)
+  local command = string.format("'%s' %d %08x %08x %d '%s'", helper, charge, fill, TRACK, power, path)
   if sync then
     os.execute(command)
     show_image(path)
@@ -125,6 +128,7 @@ do
     state.percent  = now.percent
     state.ac       = now.ac
     state.charging = now.status == "charging" or now.status == "finishing charge"
+    state.charged  = now.status == "charged"
   end
   paint(true)
 end
@@ -183,6 +187,7 @@ sbar.add("event", "battery_change")
 battery:subscribe("battery_change", function(env)
   state.percent   = tonumber(env.PERCENT)
   state.charging  = env.CHARGING == "1"
+  state.charged   = env.CHARGED == "1"
   state.ac        = env.AC == "1"
   state.low_power = env.LPM == "1"
   paint()

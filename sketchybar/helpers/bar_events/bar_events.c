@@ -3,7 +3,8 @@
 //   clock_tick      at second 00 of every wall-clock minute
 //   battery_change  whenever macOS updates the power source info or Low
 //                   Power Mode is switched
-//                   (PERCENT=<0-100> CHARGING=<0|1> AC=<0|1> LPM=<0|1>)
+//                   (PERCENT=<0-100> CHARGING=<0|1> CHARGED=<0|1> AC=<0|1>
+//                   LPM=<0|1>)
 //
 // SIGUSR1 re-sends the current battery state (used after a reload or wake).
 // The helper exits once sketchybar can no longer be reached, and restarts the
@@ -224,7 +225,7 @@ static void clock_tick(void) {
 }
 
 // ── Battery ──────────────────────────────────────────────────────────────────
-static int last_percent = -1, last_charging = -1, last_ac = -1, last_lpm = -1;
+static int last_percent = -1, last_charging = -1, last_charged = -1, last_ac = -1, last_lpm = -1;
 
 // Low Power Mode is published as the state of a system notification
 #define LOW_POWER_NOTIFICATION "com.apple.system.lowpowermode"
@@ -264,21 +265,25 @@ static void send_battery(bool force) {
     int max = dict_int(source, CFSTR(kIOPSMaxCapacityKey));
     int percent = max > 0 ? (current * 100 + max / 2) / max : 0;
     int charging = dict_bool(source, CFSTR(kIOPSIsChargingKey));
+    // Is Charged: full, or held at the charge limit. While charging is only
+    // paused (Optimized Charging, charge hold) both flags are 0
+    int charged = dict_bool(source, CFSTR(kIOPSIsChargedKey));
     CFStringRef state = CFDictionaryGetValue(source, CFSTR(kIOPSPowerSourceStateKey));
     int ac = state && CFEqual(state, CFSTR(kIOPSACPowerValue));
     int lpm = low_power_mode();
 
     // The notification also fires for time-remaining updates: skip no-ops
-    if (force || percent != last_percent || charging != last_charging || ac != last_ac || lpm != last_lpm) {
-      char percent_arg[32], charging_arg[16], ac_arg[16], lpm_arg[16];
+    if (force || percent != last_percent || charging != last_charging || charged != last_charged || ac != last_ac || lpm != last_lpm) {
+      char percent_arg[32], charging_arg[16], charged_arg[16], ac_arg[16], lpm_arg[16];
       snprintf(percent_arg, sizeof(percent_arg), "PERCENT=%d", percent);
       snprintf(charging_arg, sizeof(charging_arg), "CHARGING=%d", charging);
+      snprintf(charged_arg, sizeof(charged_arg), "CHARGED=%d", charged);
       snprintf(ac_arg, sizeof(ac_arg), "AC=%d", ac);
       snprintf(lpm_arg, sizeof(lpm_arg), "LPM=%d", lpm);
       char *const argv[] = { "sketchybar", "--trigger", "battery_change",
-                             percent_arg, charging_arg, ac_arg, lpm_arg, NULL };
+                             percent_arg, charging_arg, charged_arg, ac_arg, lpm_arg, NULL };
       // Only remember what sketchybar actually received, so a failure is retried
-      if (trigger(argv)) last_percent = percent, last_charging = charging, last_ac = ac, last_lpm = lpm;
+      if (trigger(argv)) last_percent = percent, last_charging = charging, last_charged = charged, last_ac = ac, last_lpm = lpm;
     }
     break;
   }
