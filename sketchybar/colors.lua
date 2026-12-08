@@ -16,6 +16,13 @@ return {
 
   transparent = 0x00000000,
 
+  -- Menu bar background, like "Show menu bar background" on macOS 26:
+  -- a dark translucent material, blurred, edge to edge
+  bar = {
+    bg   = 0x59161618,
+    blur = 40,
+  },
+
   -- Recessed track behind the spaces segmented control
   track = {
     fill   = 0x47000000,

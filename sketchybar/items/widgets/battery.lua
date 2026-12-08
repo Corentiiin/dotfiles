@@ -7,29 +7,42 @@ local Menu     = require("helpers.menu")
 -- Menu bar extra + popup modelled on the macOS 26 Battery menu:
 -- title with the charge, power source and time estimate, settings link
 
--- The percentage goes in `icon` and the glyph in `label` on purpose:
--- sketchybar always draws icon before label, and macOS shows "36 %" then the battery.
+-- The battery with the percentage inside, like macOS 26: helpers/battery_icon
+-- draws it as an image (digits cut out of the battery), cached per state in
+-- ~/.cache/sketchybar/battery. The label is only a fallback with no reading.
+local ICON_W   = 25  -- pt, body and nub (the PNG is 2x)
+local ICON_PAD = 10  -- room for the hover highlight
+local TRACK    = 0x80ffffff -- empty part of the battery, 50 % white like macOS
+
+local helper    = (os.getenv("CONFIG_DIR") or ".") .. "/helpers/battery_icon/bin/battery_icon"
+local cache_dir = os.getenv("HOME") .. "/.cache/sketchybar/battery"
+os.execute("mkdir -p '" .. cache_dir .. "'")
+
 local battery = sbar.add("item", "widgets.battery", {
   position      = "right",
   padding_left  = 2,
   padding_right = 2,
+  width         = ICON_W + 2 * ICON_PAD,
   icon = {
-    font = {
-      family = settings.font.text,
-      style  = settings.font.style_map["Semibold"],
-      size   = 12.0,
+    string        = "",
+    padding_left  = 0,
+    padding_right = 0,
+    background    = {
+      drawing = true,
+      color   = colors.transparent,
+      image   = { scale = 0.5, drawing = false,
+                  padding_left = ICON_PAD, padding_right = ICON_PAD },
     },
-    padding_left  = 10,
-    padding_right = 5,
   },
   label = {
+    drawing = false,
     font = {
       family = settings.font.text,
       style  = settings.font.style_map["Regular"],
       size   = 17.0,
     },
-    padding_left  = 0,
-    padding_right = 10,
+    padding_left  = ICON_PAD,
+    padding_right = ICON_PAD,
   },
   background = { drawing = true, color = colors.transparent },
 })
@@ -40,38 +53,52 @@ hover(battery, function() return menu.is_open end)
 -- ── State ─────────────────────────────────────────────────────────────────────
 local state = { percent = nil, charging = false, ac = false, low_power = false }
 
-local function icon_for_charge(charge)
-  if     charge > 80 then return icons.battery._100
-  elseif charge > 60 then return icons.battery._75
-  elseif charge > 40 then return icons.battery._50
-  elseif charge > 20 then return icons.battery._25
-  else                    return icons.battery._0
-  end
+local function file_exists(path)
+  local file = io.open(path, "r")
+  if file then file:close() end
+  return file ~= nil
 end
 
-local function paint()
-  local charge = state.percent
-
-  local icon
-  if state.charging then icon = icons.battery.charging
-  elseif charge then     icon = icon_for_charge(charge)
-  else                   icon = icons.battery._0
-  end
-
-  -- Like macOS: green while charging, yellow in Low Power Mode, red when low
-  local glyph_color = colors.label
-  if state.charging then
-    glyph_color = colors.green
-  elseif state.low_power then
-    glyph_color = colors.yellow
-  elseif charge and charge <= 20 then
-    glyph_color = colors.red
-  end
-
+local function show_image(path)
   battery:set({
-    icon  = { string = charge and (charge .. " %") or "–" },
-    label = { string = icon, color = glyph_color },
+    icon  = { background = { image = { string = path, drawing = true } } },
+    label = { drawing = false },
   })
+end
+
+-- `sync` only at load, so the first frame already has the battery; later
+-- states are drawn in the background (a few ms, once per state)
+local function paint(sync)
+  local charge = state.percent
+  if not charge then
+    battery:set({
+      icon  = { background = { image = { drawing = false } } },
+      label = { drawing = true, string = icons.battery._0, color = colors.label },
+    })
+    return
+  end
+
+  -- Like the macOS menu bar: white (a bolt shows charging), yellow in Low
+  -- Power Mode, red when low and not charging
+  local fill = colors.label
+  if state.low_power then
+    fill = colors.yellow
+  elseif charge <= 20 and not state.charging then
+    fill = colors.red
+  end
+
+  local bolt = state.charging and 1 or 0
+  local path = string.format("%s/%d_%08x_%d.png", cache_dir, charge, fill, bolt)
+  if file_exists(path) then show_image(path); return end
+
+  local command = string.format("'%s' %d %08x %08x %d '%s'", helper, charge, fill, TRACK, bolt, path)
+  if sync then
+    os.execute(command)
+    show_image(path)
+  else
+    -- `; echo` so the callback always gets some output
+    sbar.exec(command .. "; echo", function() show_image(path) end)
+  end
 end
 
 -- `pmset -g batt`:
@@ -99,7 +126,7 @@ do
     state.ac       = now.ac
     state.charging = now.status == "charging" or now.status == "finishing charge"
   end
-  paint()
+  paint(true)
 end
 
 -- ── Popup ─────────────────────────────────────────────────────────────────────

@@ -27,7 +27,7 @@ Un environnement de bureau en mosaïque pour macOS 26 (Tahoe), sur Apple Silicon
 
 #### Barre (sketchybar)
 
-La barre est transparente, comme la barre de menus de macOS 26. Ses éléments flottent sur le fond d'écran. Avec deux écrans, chaque barre n'affiche que les espaces de son écran.
+La barre a un fond sombre translucide et flouté, comme la barre de menus de macOS 26 avec « Afficher l'arrière-plan de la barre des menus ». Avec deux écrans, chaque barre n'affiche que les espaces de son écran.
 
 De gauche à droite :
 
@@ -36,7 +36,7 @@ De gauche à droite :
 | Pomme | Logo Apple | Ouvre le vrai menu Apple |
 | Espaces | Un segment par espace : son numéro et les icônes des apps ouvertes dessus (5 au plus, puis `+n`). L'espace actif est surligné, et l'app au premier plan est marquée d'un petit point sous son icône, comme dans le Dock. | Va sur l'espace. Clic sur une icône : va directement sur cette fenêtre. Molette sur les espaces : espace précédent / suivant. Clic droit sur l'espace 9 ou 10 : le supprime. |
 | App active | Nom de l'app au premier plan, en gras | Ouvre le menu de l'app |
-| Batterie | Pourcentage et jauge (verte en charge, jaune en mode économie d'énergie, rouge sous 20 %) | Menu Batterie : charge, source d'alimentation, autonomie ou temps de charge restant, lien vers les réglages |
+| Batterie | Pourcentage dans l'icône comme sur macOS 26 : éclair en charge, jaune en mode économie d'énergie, rouge sous 20 % | Menu Batterie : charge, source d'alimentation, autonomie ou temps de charge restant, lien vers les réglages |
 | Wi-Fi | État de la connexion | Menu Wi-Fi : interrupteur, réseau ou partage de connexion, adresse IP, routeur, sécurité |
 | Son | Volume, ou icône des AirPods / HomePod connectés | Menu Son : curseur de volume et choix de la sortie audio. Molette : volume (`⌃` + molette pour un réglage fin). Clic droit : réglages Son. |
 | Horloge | Date et heure (`Sat Oct 31  15:20`) | Ouvre Calendrier |
@@ -108,7 +108,7 @@ brew install --cask sf-symbols font-sf-pro font-sketchybar-app-font
 
 SbarLua est à recompiler (même commande) après une mise à jour de Lua qui change de version majeure (`brew upgrade lua`, par exemple 5.4 → 5.5) : un module compilé pour l'ancienne version fait planter Lua au chargement, et la barre reste vide.
 
-Les petits programmes de sketchybar (`menus` pour les menus Apple et des apps, `bar_events` pour l'horloge et la batterie, `volume` pour lire le volume) et celui de yabai (`warp_mouse`, qui déplace la souris d'un écran à l'autre) sont compilés au démarrage. Il faut donc les Xcode Command Line Tools.
+Les petits programmes de sketchybar (`menus` pour les menus Apple et des apps, `bar_events` pour l'horloge et la batterie, `volume` pour lire le volume, `battery_icon` pour dessiner la batterie) et celui de yabai (`warp_mouse`, qui déplace la souris d'un écran à l'autre) sont compilés au démarrage. Il faut donc les Xcode Command Line Tools.
 
 sketchybar est recompilé avec un correctif (`sketchybar/patches/`) : sans lui, il détruit et recrée toute la barre à chaque sortie de veille et à chaque déverrouillage. Le script recompile la version installée par Homebrew et la remplace. Il est à relancer après chaque `brew upgrade sketchybar` (annulation : `brew reinstall sketchybar`) :
 
