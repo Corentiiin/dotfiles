@@ -422,11 +422,13 @@ local function apply(result)
   for _, space in ipairs(result.spaces or {}) do
     is_fullscreen[space.index] = space["is-native-fullscreen"] == true
   end
+  local resized = false
   for i = 1, MAX_SPACES do
     local fullscreen = is_fullscreen[i] or false
     if state[i].fullscreen ~= fullscreen then
       state[i].fullscreen = fullscreen
       numbers[i]:set({ drawing = not fullscreen })
+      resized = true
     end
   end
 
@@ -464,7 +466,7 @@ local function apply(result)
 
   if focused then front_app = focused end
   grow(function()
-    local changed = false
+    local changed = resized
     for i = 1, MAX_SPACES do changed = render(i) or changed end
     paint_dot()
     -- The spaces changed width: bar_events reads their position again (it

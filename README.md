@@ -27,7 +27,7 @@ Un environnement de bureau en mosaïque pour macOS 26 (Tahoe), sur Apple Silicon
 
 #### Barre (sketchybar)
 
-La barre a un fond sombre translucide et flouté, comme la barre de menus de macOS 26 avec « Afficher l'arrière-plan de la barre des menus ». Avec deux écrans, chaque barre n'affiche que les espaces de son écran. La barre de menus de macOS reste masquée automatiquement et glisse par-dessus quand la souris touche le haut de l'écran. Au-dessus des espaces, `bar_events` la rend transparente : les clics vont aux espaces. Seule exception, quand un de ses menus est ouvert : elle reste, pour passer d'un menu à l'autre (Fichier, Édition… sont au-dessus des espaces). Un espace change dès l'appui sur le bouton, comme les menus de macOS, et pas au relâchement.
+La barre a un fond sombre translucide et flouté, comme la barre de menus de macOS 26 avec « Afficher l'arrière-plan de la barre des menus ». Avec deux écrans, chaque barre n'affiche que les espaces de son écran. La barre de menus de macOS reste masquée automatiquement et glisse par-dessus quand la souris touche le haut de l'écran. Souris collée en haut de l'écran (3 px), elle apparaît partout, espaces compris, et reste utilisable (menus de l'app, réglages) jusqu'à ce que la souris sorte de la barre. Pour changer d'espace, on arrive sur les espaces par le bas, sans toucher le bord : `bar_events` garde alors la barre de macOS transparente à cet endroit, et les clics vont aux espaces. Un espace change dès l'appui sur le bouton, comme les menus de macOS, et pas au relâchement.
 
 De gauche à droite :
 
