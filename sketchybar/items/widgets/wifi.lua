@@ -11,7 +11,7 @@ local wifi = sbar.add("item", "widgets.wifi", {
   padding_left  = 2,
   padding_right = 2,
   icon = {
-    font          = { size = 18.0 },
+    font          = { size = 16.0 },
     padding_left  = 9,
     padding_right = 9,
   },

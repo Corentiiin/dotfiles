@@ -328,7 +328,7 @@ extern CFUUIDRef CGDisplayCreateUUIDFromDisplayID(uint32_t did);
 extern uint64_t SLSManagedDisplayGetCurrentSpace(int cid, CFStringRef uuid);
 extern int SLSSpaceGetType(int cid, uint64_t sid);
 
-#define BAR_HEIGHT       38 // sketchybar/bar.lua
+#define BAR_HEIGHT       34 // sketchybar/bar.lua
 #define REVEAL_EDGE      4  // macOS slides the menu bar down from y <= 3 (measured)
 #define MAX_RECTS        8
 #define MAX_SPACES       10 // sketchybar/items/spaces.lua

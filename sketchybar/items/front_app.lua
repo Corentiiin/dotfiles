@@ -13,7 +13,7 @@ local front_app = sbar.add("item", "front_app", {
     font = {
       family = settings.font.text,
       style  = settings.font.style_map["Bold"],
-      size   = 14.5,
+      size   = 13.0,
     },
     color         = colors.label,
     padding_left  = 10,

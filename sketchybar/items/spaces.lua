@@ -10,23 +10,23 @@ local MAX_ICONS  = 5
 -- Spaces 1-8 are permanent; only higher ones may be destroyed (mirrors skhdrc)
 local PERMANENT_SPACES = 8
 
-local ICON_SCALE = 0.5625 -- app images are 32 pt at scale 1
+local ICON_SCALE = 0.5 -- app images are 32 pt at scale 1
 local ICON_SIZE  = 32 * ICON_SCALE
 local ICON_GAP   = 2
-local EDGE       = 10  -- inner padding at both ends of a segment
-local EDGE_EMPTY = 8   -- same for a space without apps: a compact round pill
+local EDGE       = 9   -- inner padding at both ends of a segment
+local EDGE_EMPTY = 7   -- same for a space without apps: a compact round pill
 -- Each icon sits in a cell: the icon plus CELL_PAD on both sides
 local CELL_PAD   = 2
 local CELL       = ICON_SIZE + 2 * CELL_PAD
 -- Icons sit 1 pt above the centre, leaving room below for the Dock-style dot
 -- that marks the frontmost app
 local ICON_LIFT  = 1
-local DOT        = { string = "●", font = "SF Pro:Bold:4.5", y_offset = -10 }
+local DOT        = { string = "●", font = "SF Pro:Bold:4.0", y_offset = -9 }
 
 local number_font = {
   family = settings.font.rounded,
   style  = settings.font.style_map["Semibold"],
-  size   = 13.5,
+  size   = 12.0,
 }
 
 -- ── Items ─────────────────────────────────────────────────────────────────────
@@ -73,8 +73,8 @@ sbar.add("bracket", "spaces.track", { "spaces.start_pad", "/space\\..*/", "space
     color         = colors.track.fill,
     border_color  = colors.track.border,
     border_width  = 1,
-    corner_radius = 16,
-    height        = 32,
+    corner_radius = 14,
+    height        = 28,
   },
 })
 
@@ -91,8 +91,8 @@ local function build_segment(i)
       color         = colors.transparent,
       border_color  = colors.transparent,
       border_width  = 1,
-      corner_radius = 14,
-      height        = 28,
+      corner_radius = 12,
+      height        = 24,
     },
   })
   state[i].painted_fill = nil -- the new bracket starts unpainted
@@ -226,7 +226,7 @@ local function render(i)
           width   = "dynamic",
           icon = {
             string        = app_icons[app.name] or app_icons["Default"],
-            font          = "sketchybar-app-font:Regular:16.0",
+            font          = "sketchybar-app-font:Regular:14.0",
             color         = colors.secondary_label,
             padding_right = padding,
             background    = { image = { drawing = false } },
@@ -367,7 +367,7 @@ local function grow(done)
         padding_left  = 0,
         padding_right = 0,
         icon = {
-          font          = { family = settings.font.rounded, style = settings.font.style_map["Bold"], size = 11.0 },
+          font          = { family = settings.font.rounded, style = settings.font.style_map["Bold"], size = 10.0 },
           color         = colors.secondary_label,
           padding_left  = 1,
           padding_right = EDGE,
