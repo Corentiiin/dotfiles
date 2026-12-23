@@ -11,7 +11,7 @@ sbar.default({
     font = {
       family = settings.font.text,
       style = settings.font.style_map["Medium"],
-      size = 13.0
+      size = 14.5
     },
     color = colors.label,
     padding_left = settings.paddings,
@@ -21,15 +21,15 @@ sbar.default({
     font = {
       family = settings.font.text,
       style = settings.font.style_map["Regular"],
-      size = 15.0
+      size = 17.0
     },
     color = colors.label,
     padding_left = settings.paddings,
     padding_right = settings.paddings,
   },
   background = {
-    height = 24,
-    corner_radius = 12,
+    height = 28,
+    corner_radius = 14,
     border_width = 0,
     padding_left = settings.group_paddings,
     padding_right = settings.group_paddings,

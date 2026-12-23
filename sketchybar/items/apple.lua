@@ -12,7 +12,7 @@ local apple = sbar.add("item", "apple_logo", {
     font = {
       family = settings.font.text,
       style  = settings.font.style_map["Medium"],
-      size   = 16.0,
+      size   = 18.0,
     },
     color         = colors.label,
     padding_left  = 10,

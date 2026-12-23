@@ -12,7 +12,7 @@ local volume = sbar.add("item", "widgets.volume", {
   padding_right = 2,
   icon = {
     string        = icons.volume._100,
-    font          = { size = 15.0 },
+    font          = { size = 17.0 },
     padding_left  = 9,
     padding_right = 9,
   },

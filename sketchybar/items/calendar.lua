@@ -13,7 +13,7 @@ local calendar = sbar.add("item", "calendar", {
       family = settings.font.text,
       -- Semibold keeps the floating text legible on light wallpapers
       style  = settings.font.style_map["Semibold"],
-      size   = 13.0,
+      size   = 14.5,
     },
     color         = colors.label,
     padding_left  = 10,

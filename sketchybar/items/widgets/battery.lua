@@ -9,13 +9,13 @@ local Menu     = require("helpers.menu")
 
 -- The battery with the percentage inside, like macOS 26: helpers/battery_icon
 -- draws it as an image (digits cut out of the battery), cached per state in
--- ~/.cache/sketchybar/battery. The label is only a fallback with no reading.
-local ICON_W   = 25  -- pt, body and nub (the PNG is 2x)
+-- ~/.cache/sketchybar/battery-<width>. The label is only a fallback with no reading.
+local ICON_W   = 28  -- pt, body and nub (the PNG is 2x)
 local ICON_PAD = 10  -- room for the hover highlight
 local TRACK    = 0x80ffffff -- empty part of the battery, 50 % white like macOS
 
 local helper    = (os.getenv("CONFIG_DIR") or ".") .. "/helpers/battery_icon/bin/battery_icon"
-local cache_dir = os.getenv("HOME") .. "/.cache/sketchybar/battery"
+local cache_dir = os.getenv("HOME") .. "/.cache/sketchybar/battery-" .. ICON_W
 os.execute("mkdir -p '" .. cache_dir .. "'")
 
 local battery = sbar.add("item", "widgets.battery", {
@@ -39,7 +39,7 @@ local battery = sbar.add("item", "widgets.battery", {
     font = {
       family = settings.font.text,
       style  = settings.font.style_map["Regular"],
-      size   = 17.0,
+      size   = 19.0,
     },
     padding_left  = ICON_PAD,
     padding_right = ICON_PAD,

@@ -8,7 +8,7 @@ yabai -m signal --add label=load_sa event=dock_did_restart action="sudo yabai --
 sudo yabai --load-sa
 
 # ── Bar ───────────────────────────────────────────────────────────────────────
-yabai -m config external_bar all:34:0
+yabai -m config external_bar all:38:0
 
 # ── Layout ────────────────────────────────────────────────────────────────────
 yabai -m config layout           bsp

@@ -9,8 +9,8 @@
 // The body is the track colour and the charged part the fill colour. The
 // digits (plus the bolt or plug) are cut out of both, like macOS: they
 // show the wallpaper through the battery. Proportions measured on the macOS
-// 26 menu bar. Drawn at 2x for retina displays; sketchybar shows it at
-// image.scale 0.5.
+// 26 menu bar, then enlarged by ZOOM to match the bar. Drawn at 2x for retina
+// displays; sketchybar shows it at image.scale 0.5.
 
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreGraphics/CoreGraphics.h>
@@ -21,8 +21,9 @@
 #include <string.h>
 #include <unistd.h>
 
-// Points; the PNG is SCALE times larger
-#define SCALE     2.0
+// Points before ZOOM; the PNG is SCALE times larger
+#define ZOOM      1.12  // 28 pt wide: ICON_W in items/widgets/battery.lua
+#define SCALE     (2.0 * ZOOM)
 #define BODY_W    22.5
 #define BODY_H    12.0
 #define BODY_R    3.75
