@@ -68,7 +68,7 @@ shift + alt - n : yabai -m space --create
 shift + alt - d : [ "$(yabai -m query --spaces --space | jq .index)" -gt 8 ] && yabai -m space --destroy
 
 # ── App Launchers ──────────────────────────────────────────────────────────────
-alt - b : open -na Firefox
+alt - b : open -na 'Google Chrome'
 alt - t : osascript -e 'tell application "Terminal" to do script ""' -e 'tell application "Terminal" to activate'
 alt - q : yabai -m window --close
 
