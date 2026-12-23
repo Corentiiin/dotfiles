@@ -89,7 +89,7 @@ Avec la souris, en maintenant `⌥` :
 
 | Raccourci | Action |
 |---|---|
-| `⌥ B` | Nouvelle fenêtre Firefox |
+| `⌥ B` | Nouvelle fenêtre Google Chrome |
 | `⌥ T` | Nouvelle fenêtre Terminal |
 | `⌃ ⇧ ⌥ R` | Recharge yabai, sketchybar et skhd |
 
