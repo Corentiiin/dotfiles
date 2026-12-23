@@ -40,7 +40,9 @@ end)
 do
   local pipe = io.popen('lsappinfo info -only name "$(lsappinfo front)" 2>/dev/null')
   if pipe then
-    local name = pipe:read("a"):match('"LSDisplayName"="(.-)"')
+    local output = pipe:read("a")
+    -- macOS 27 prints `"Name" ASN:…`, earlier versions `"LSDisplayName"="Name"`
+    local name = output:match('"LSDisplayName"="(.-)"') or output:match('^%s*"(.-)" ASN:')
     pipe:close()
     if name and name ~= "" then set_app(name) end
   end

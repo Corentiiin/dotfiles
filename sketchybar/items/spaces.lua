@@ -130,11 +130,13 @@ local function paint(i)
 end
 
 -- ── App Icons ─────────────────────────────────────────────────────────────────
-local bundle_ids = {} -- app name -> bundle id, or false when it can't be resolved
+local bundle_ids = {} -- app name -> bundle id, or path of a PNG for an app without one
 local pending    = {}
+local attempts   = {} -- app name -> failed lookups in a row
+local checked    = {} -- app names looked up since the config was loaded
 
 -- Bundle ids are kept on disk ("name<TAB>bundle id" lines): the icons are in
--- colour from the first frame, without one lsappinfo per app at every load
+-- colour from the first frame, without one lookup per app at every load
 local CACHE_DIR  = os.getenv("HOME") .. "/.cache/sketchybar"
 local CACHE_FILE = CACHE_DIR .. "/bundle_ids"
 
@@ -164,6 +166,10 @@ end
 -- The frontmost app's icon gets a dot under it (see paint_dot)
 local front_app = nil -- app name
 local dotted    = nil -- the slot item currently showing the dot
+
+local function image_of(bundle)
+  return bundle:sub(1, 1) == "/" and bundle or "app." .. bundle
+end
 
 local function render(i)
   local s    = state[i]
@@ -210,7 +216,7 @@ local function render(i)
           icon = {
             string        = "",
             padding_right = 0,
-            background    = { image = { string = "app." .. bundle, drawing = true } },
+            background    = { image = { string = image_of(bundle), drawing = true } },
           },
         })
       else
@@ -384,21 +390,40 @@ local function grow(done)
   end)
 end
 
+-- helpers/app_icon asks macOS for the app's bundle id, or draws its icon to a
+-- PNG when it has none. A failed lookup is never kept: it is tried again a
+-- little later (the app may still be starting), then at every refresh. Ids read from
+-- the cache are checked once too: an app may have changed since.
+local app_icon   = (os.getenv("CONFIG_DIR") or ".") .. "/helpers/app_icon/bin/app_icon"
+local IMAGE_DIR  = CACHE_DIR .. "/app_icons"
+
 local function resolve_bundle(app)
-  if bundle_ids[app.name] ~= nil or pending[app.name] then return end
-  pending[app.name] = true
-  sbar.exec('lsappinfo info -only bundleid "$(lsappinfo find pid=' .. app.pid .. ')"', function(result)
-    pending[app.name] = nil
-    bundle_ids[app.name] = tostring(result or ""):match('"CFBundleIdentifier"="(.-)"') or false
-    if bundle_ids[app.name] then remember_bundle(app.name, bundle_ids[app.name]) end
+  local name = app.name
+  if checked[name] or pending[name] then return end
+  pending[name] = true
+  -- `; echo` so the callback always gets some output
+  sbar.exec("'" .. app_icon .. "' " .. app.pid .. " '" .. IMAGE_DIR .. "' 2>/dev/null; echo", function(result)
+    pending[name] = nil
+    local found = tostring(result or ""):match("%S[^\n]*")
+    if not found then
+      attempts[name] = (attempts[name] or 0) + 1
+      if attempts[name] <= 3 then sbar.delay(attempts[name], function() resolve_bundle(app) end) end
+      return
+    end
+    attempts[name], checked[name] = nil, true
+    if bundle_ids[name] == found then return end
+    bundle_ids[name] = found
+    -- An image is named after the pid: only good for this run of the app
+    if found:sub(1, 1) ~= "/" then remember_bundle(name, found) end
+
+    local changed = false
     for i = 1, MAX_SPACES do
       for _, a in ipairs(state[i].apps) do
-        if a.name == app.name then
-          if render(i) then sbar.exec("pkill -USR2 -x bar_events") end
-          break
-        end
+        if a.name == name then changed = render(i) or changed; break end
       end
     end
+    paint_dot()
+    if changed then sbar.exec("pkill -USR2 -x bar_events") end
   end)
 end
 
